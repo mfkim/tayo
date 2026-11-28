@@ -1,20 +1,17 @@
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
   Cell,
   Pie,
   PieChart,
   ResponsiveContainer,
   Tooltip,
-  XAxis,
-  YAxis,
 } from "recharts";
-import { APP_CONFIG } from "./config";
 import type { Analytics } from "./types";
 import { formatNumber, getRouteColor } from "./utils";
 
 export default function InsightsCharts({ analytics }: { analytics?: Analytics }) {
+  const hubs = analytics?.top_gangseo_hubs ?? [];
+  const maxHubRouteCount = Math.max(...hubs.map((hub) => hub.route_count), 1);
+
   return (
     <>
       <section className="panel chart-panel route-type-panel">
@@ -70,27 +67,22 @@ export default function InsightsCharts({ analytics }: { analytics?: Analytics })
           <div><h3>주요 환승 정류소</h3><p>강서구에서 가장 많은 노선이 지나는 TOP 10</p></div>
           <span className="chart-unit">경유 노선 수</span>
         </div>
-        {analytics?.top_gangseo_hubs.length ? (
-          <div className="chart-wrap hub-chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={analytics.top_gangseo_hubs}
-                layout="vertical"
-                margin={{ top: 4, right: 12, bottom: 0, left: 8 }}
-                barCategoryGap={9}
-              >
-                <CartesianGrid horizontal={false} stroke="var(--chart-grid)" />
-                <XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false} tick={{ fill: "var(--text-muted)", fontSize: 11 }} />
-                <YAxis type="category" dataKey="station_name" width={90} axisLine={false} tickLine={false} tick={{ fill: "var(--text-secondary)", fontSize: 11 }} />
-                <Tooltip
-                  formatter={(value) => [`${value}개 노선`, "경유"]}
-                  contentStyle={{ background: "var(--surface-raised)", borderColor: "var(--line)", borderRadius: 10 }}
-                  labelStyle={{ color: "var(--text-primary)" }}
-                />
-                <Bar dataKey="route_count" fill={APP_CONFIG.colors.blue} radius={[0, 5, 5, 0]} maxBarSize={17} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+        {hubs.length ? (
+          <ol className="hub-chart-list" aria-label="노선이 많이 지나는 정류소 순위">
+            {hubs.map((hub, index) => (
+              <li className="hub-chart-row" key={hub.ars_id}>
+                <span className="hub-chart-rank">{String(index + 1).padStart(2, "0")}</span>
+                <span className="hub-chart-name" title={hub.station_name}>{hub.station_name}</span>
+                <span className="hub-chart-track" aria-hidden="true">
+                  <i
+                    className="hub-chart-bar"
+                    style={{ width: `${(hub.route_count / maxHubRouteCount) * 100}%` }}
+                  />
+                </span>
+                <strong className="hub-chart-value">{formatNumber(hub.route_count)}</strong>
+              </li>
+            ))}
+          </ol>
         ) : <div className="chart-empty">정류소 통계가 없습니다.</div>}
       </section>
     </>

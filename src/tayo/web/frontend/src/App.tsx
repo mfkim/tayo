@@ -13,6 +13,7 @@ import {
   FileSearch,
   History,
   LoaderCircle,
+  MapPin,
   Moon,
   RefreshCw,
   Route as RouteIcon,
@@ -24,6 +25,7 @@ import {
 } from "lucide-react";
 import { api } from "./api";
 import { APP_CONFIG, getInitialTheme, type Theme } from "./config";
+import ControlRoom from "./ControlRoom";
 import { formatDateTime, formatNumber, getExternalHttpUrl, getRouteBadgeClass } from "./utils";
 import type { Analytics, DashboardData, EtlRun, Notice, QualityReport, Route, RouteHistory, RouteStation } from "./types";
 import RouteInsightsFallback from "./RouteInsightsFallback";
@@ -33,6 +35,118 @@ type ThemeIconProps = { theme: Theme; onToggle: () => void };
 type RouteDialogTab = "history" | "stations";
 
 const EMPTY_ROUTES: Route[] = [];
+const STATION_MAP_WIDTH = 640;
+const STATION_MAP_HEIGHT = 210;
+const STATION_MAP_PADDING = 30;
+
+function RouteStationMap({ stations }: { stations: RouteStation[] }) {
+  const mappedStations = useMemo(() => {
+    const locatedStations = stations.filter(
+      (station) =>
+        station.gps_x != null &&
+        station.gps_y != null &&
+        Number.isFinite(station.gps_x) &&
+        Number.isFinite(station.gps_y) &&
+        Math.abs(station.gps_x) <= 180 &&
+        Math.abs(station.gps_y) <= 90,
+    );
+    if (!locatedStations.length) return [];
+
+    const meanLatitude = locatedStations.reduce((sum, station) => sum + station.gps_y!, 0) / locatedStations.length;
+    const longitudeScale = Math.cos((meanLatitude * Math.PI) / 180);
+    const projected = locatedStations.map((station) => ({
+      station,
+      x: station.gps_x! * longitudeScale,
+      y: -station.gps_y!,
+    }));
+    const minX = Math.min(...projected.map((point) => point.x));
+    const maxX = Math.max(...projected.map((point) => point.x));
+    const minY = Math.min(...projected.map((point) => point.y));
+    const maxY = Math.max(...projected.map((point) => point.y));
+    const spanX = maxX - minX;
+    const spanY = maxY - minY;
+    const scale = Math.min(
+      (STATION_MAP_WIDTH - STATION_MAP_PADDING * 2) / (spanX || 1),
+      (STATION_MAP_HEIGHT - STATION_MAP_PADDING * 2) / (spanY || 1),
+    );
+    const offsetX = (STATION_MAP_WIDTH - spanX * scale) / 2;
+    const offsetY = (STATION_MAP_HEIGHT - spanY * scale) / 2;
+
+    return projected.map(({ station, x, y }) => ({
+      station,
+      x: offsetX + (x - minX) * scale,
+      y: offsetY + (y - minY) * scale,
+    }));
+  }, [stations]);
+
+  const center = useMemo(() => {
+    if (!mappedStations.length) return null;
+    const locatedStations = mappedStations.map(({ station }) => station);
+    return {
+      latitude: locatedStations.reduce((sum, station) => sum + station.gps_y!, 0) / locatedStations.length,
+      longitude: locatedStations.reduce((sum, station) => sum + station.gps_x!, 0) / locatedStations.length,
+    };
+  }, [mappedStations]);
+
+  if (!mappedStations.length || !center) {
+    return (
+      <div className="station-map-empty">
+        <MapPin size={17} />
+        좌표 정보가 있는 강서구 정류소가 없습니다.
+      </div>
+    );
+  }
+
+  const mapUrl = `https://www.openstreetmap.org/?mlat=${center.latitude.toFixed(5)}&mlon=${center.longitude.toFixed(5)}#map=14/${center.latitude.toFixed(5)}/${center.longitude.toFixed(5)}`;
+
+  return (
+    <section className="station-map" aria-label="강서구 통과 구간 지도">
+      <div className="station-map-heading">
+        <div>
+          <h3>강서구 통과 구간</h3>
+          <p>강서구 정류장 위치 연결 · 실제 도로 경로와 다를 수 있습니다</p>
+        </div>
+        <a href={mapUrl} target="_blank" rel="noopener noreferrer">
+          지도에서 보기 <ExternalLink size={12} />
+        </a>
+      </div>
+      <svg
+        className="station-map-canvas"
+        viewBox={`0 0 ${STATION_MAP_WIDTH} ${STATION_MAP_HEIGHT}`}
+        role="img"
+        aria-label={`좌표가 있는 강서구 정류소 ${mappedStations.length}곳의 순서도`}
+      >
+        <path className="station-map-guide" d="M0 52H640M0 158H640M160 0V210M480 0V210" />
+        {mappedStations.length > 1 && (
+          <polyline
+            className="station-map-route"
+            points={mappedStations.map(({ x, y }) => `${x},${y}`).join(" ")}
+          />
+        )}
+        {mappedStations.map(({ station, x, y }, index) => (
+          <g key={`${station.seq}-${station.ars_id}`}>
+            <circle
+              className={`station-map-stop ${index === 0 ? "first" : ""} ${mappedStations.length > 1 && index === mappedStations.length - 1 ? "last" : ""}`}
+              cx={x}
+              cy={y}
+              r={index === 0 || index === mappedStations.length - 1 ? 7 : 4}
+            />
+            {(index === 0 || index === mappedStations.length - 1) && mappedStations.length > 1 && (
+              <text className="station-map-label" x={x} y={y - 13} textAnchor="middle">
+                {index === 0 ? "구간 시작" : "구간 종료"}
+              </text>
+            )}
+          </g>
+        ))}
+      </svg>
+      <div className="station-map-legend">
+        <span><i className="station-map-legend-start" />구간 시작</span>
+        <span><i />경유 정류소 {mappedStations.length}곳</span>
+        {mappedStations.length > 1 && <span><i className="station-map-legend-end" />구간 종료</span>}
+      </div>
+    </section>
+  );
+}
 
 function ThemeButton({ theme, onToggle }: ThemeIconProps) {
   const isDark = theme === "dark";
@@ -296,14 +410,17 @@ function RouteDialog({
             <EmptyState icon={<History size={20} />} title="변경 이력이 없습니다." />
           )
         ) : stations.length ? (
-          <div className="station-list">
-            {stations.map((station) => (
-              <div className="station-row" key={`${station.seq}-${station.ars_id}`}>
-                <span className="station-seq">{String(station.seq).padStart(2, "0")}</span>
-                <span className="station-name">{station.station_name}</span>
-                <span className="station-ars">{station.ars_id || "번호 없음"}</span>
-              </div>
-            ))}
+          <div className="station-details">
+            <RouteStationMap stations={stations} />
+            <div className="station-list">
+              {stations.map((station) => (
+                <div className="station-row" key={`${station.seq}-${station.ars_id}`}>
+                  <span className="station-seq">{String(station.seq).padStart(2, "0")}</span>
+                  <span className="station-name">{station.station_name}</span>
+                  <span className="station-ars">{station.ars_id || "번호 없음"}</span>
+                </div>
+              ))}
+            </div>
           </div>
         ) : (
           <EmptyState icon={<BusFront size={20} />} title="저장된 강서구 정류소 정보가 없습니다." />
@@ -351,6 +468,7 @@ function RouteRow({ route, onOpen }: { route: Route; onOpen: (name: string) => v
 
 function App() {
   const [theme, setTheme] = useState<Theme>(getInitialTheme);
+  const [controlRoom, setControlRoom] = useState(() => window.location.hash === "#control-room");
   const [dashboard, setDashboard] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -407,6 +525,12 @@ function App() {
     void loadDashboard();
     return () => dashboardController.current?.abort();
   }, [loadDashboard]);
+
+  useEffect(() => {
+    const syncPage = () => setControlRoom(window.location.hash === "#control-room");
+    window.addEventListener("hashchange", syncPage);
+    return () => window.removeEventListener("hashchange", syncPage);
+  }, []);
 
   useEffect(() => {
     const section = insightsRef.current;
@@ -541,24 +665,38 @@ function App() {
           </div>
         </div>
         <nav className="section-nav" aria-label="대시보드 메뉴">
-          {APP_CONFIG.navItems.map((item) => (
+          {controlRoom ? (
+            <a href="#overview"><ChevronRight className="control-nav-back-icon" size={14} /> 대시보드로 돌아가기</a>
+          ) : APP_CONFIG.navItems.map((item) => (
             <a key={item.href} href={item.href}>{item.label}</a>
           ))}
         </nav>
       </header>
 
       <main className="dashboard-main">
+        {controlRoom ? (
+          <ControlRoom
+            data={dashboard}
+            loading={loading}
+            refreshing={refreshing}
+            loadError={loadError}
+            lastUpdated={lastUpdated}
+            onRefresh={() => void loadDashboard()}
+            onOpenRoute={setSelectedRoute}
+          />
+        ) : (
+          <>
         <section id="overview" className="hero-panel">
           <div className="hero-copy">
             <span className="hero-kicker"><Activity size={14} /> SEOUL · GANGSEO · DATA HUB</span>
             <h1>강서구 버스 운영,<br className="hero-mobile-break" /> <span>한눈에.</span></h1>
             <p>노선 현황부터 데이터 품질, 교통 공지까지. 강서구를 지나는 버스 데이터를 한 곳에서 살펴보세요.</p>
           </div>
-          <div className="hero-summary">
+          <a className="hero-summary" href="#control-room" aria-label="통합 데이터 관제실 열기">
             <span className="hero-summary-icon"><Database size={18} /></span>
             <div><strong>통합 데이터 관제</strong><span>노선 · 이력 · 공지</span></div>
             <ChevronRight className="hero-chevron" size={17} />
-          </div>
+          </a>
         </section>
 
         {loadError && (
@@ -819,6 +957,8 @@ function App() {
             </div>
           </Panel>
         </section>
+          </>
+        )}
       </main>
 
       <footer className="site-footer">
