@@ -225,3 +225,7 @@ __marimo__/
 # IDE
 .idea/
 .env
+
+node_modules/
+npm-debug.log*
+src/tayo/web/dist/

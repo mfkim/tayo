@@ -1,0 +1,23 @@
+{
+  "name": "tayo-web",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "web:dev": "vite --config src/tayo/web/frontend/vite.config.ts",
+    "web:build": "tsc -p src/tayo/web/frontend/tsconfig.json && vite build --config src/tayo/web/frontend/vite.config.ts"
+  },
+  "dependencies": {
+    "lucide-react": "^1.83.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "recharts": "^3.11.2"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}

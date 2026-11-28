@@ -13,6 +13,7 @@ from tayo.vector.embedder import get_embedder, to_pgvector_literal
 
 QUALITY_CHECKS_PATH = PROJECT_ROOT / "sql" / "quality_checks.sql"
 WEB_DIR = Path(__file__).resolve().parents[1] / "web"
+WEB_BUILD_DIR = WEB_DIR / "dist"
 
 app = FastAPI(
     title="TAYO Bus Data API",
@@ -20,8 +21,8 @@ app = FastAPI(
     version="0.2.0",
 )
 
-if WEB_DIR.exists():
-    app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+if (WEB_BUILD_DIR / "assets").exists():
+    app.mount("/assets", StaticFiles(directory=WEB_BUILD_DIR / "assets"), name="assets")
 
 
 class RouteCurrent(BaseModel):
@@ -146,9 +147,12 @@ class AnalyticsSummary(BaseModel):
 @app.get("/", include_in_schema=False)
 def serve_dashboard() -> FileResponse:
     """반응형 웹·모바일웹 대시보드 진입점을 반환"""
-    index_path = WEB_DIR / "index.html"
+    index_path = WEB_BUILD_DIR / "index.html"
     if not index_path.exists():
-        raise HTTPException(status_code=404, detail="대시보드 파일(src/tayo/web/index.html)이 없습니다.")
+        raise HTTPException(
+            status_code=503,
+            detail="프론트엔드 빌드가 없습니다. 프로젝트 루트에서 `npm ci && npm run web:build`을 실행해 주세요.",
+        )
     return FileResponse(index_path)
 
 

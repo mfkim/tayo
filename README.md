@@ -4,6 +4,10 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)
 ![pgvector](https://img.shields.io/badge/pgvector-HNSW%20768d-008080)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-7.0%2B-3178C6?logo=typescript&logoColor=white)
+![Vite](https://img.shields.io/badge/Vite-8.4%2B-646CFF?logo=vite&logoColor=white)
+![Recharts](https://img.shields.io/badge/Recharts-3.11%2B-22B5BF)
 ![Docker](https://img.shields.io/badge/Docker-Compose%20V2-2496ED?logo=docker&logoColor=white)
 ![uv](https://img.shields.io/badge/uv-package%20manager-DE5FE9)
 
@@ -83,9 +87,27 @@ CLI 검증과 FastAPI `GET /quality`가 동일한 `sql/quality_checks.sql`을 �
 * 임베더는 전략 패턴으로 분리되어 추가 키 없이 즉시 동작하는 한국어 서브워드·도메인 동의어 임베더(`local-ko-ngram-768`)가 기본 적용되며, `.env` 설정 변경만으로 Gemini Embedding API(`gemini-embedding-001`)로 전환할 수 있습니다.
 
 ### 6. 반응형 웹 · 모바일웹 대시보드 (`src/tayo/web/`)
-* 별도 프론트엔드 빌드 서버 없이 FastAPI가 `/`에서 직접 서빙합니다.
+* React 19 + TypeScript + Vite 기반 SPA이며, Vite 빌드 산출물을 FastAPI가 `/`와 `/assets/`에서 서빙합니다.
+* 개발 시 `npm run web:dev`로 Vite 개발 서버를 실행하고, FastAPI API 요청은 `127.0.0.1:8000`으로 프록시합니다.
+* 테마 설정은 시스템 다크 모드를 기본으로 따르고, 사용자의 선택을 브라우저에 저장합니다.
 * **운행 인사이트:** 노선 유형별 분포 및 평균 배차간격, **강서구 최다 경유 정류소 HUB TOP 10**, 배차간격 TOP/BOTTOM 비교, 주요 운수사 현황
 * **실무 관제 기능:** `pgvector` 자연어 공지 검색(유사도 스코어 + 서울시 원문 링크), 60개 노선 탐색기(클릭 시 SCD2 변경 이력 타임라인 및 강서구 정류소 모달), 7대 품질 관제 및 ETL 실행 로그 실시간 확인
+
+---
+
+## 대시보드 미리보기
+
+<p align="center">
+  <img src="docs/images/dashboard-desktop.png" alt="TAYO 데스크톱 대시보드" width="100%">
+  <br>
+  <sub>데스크톱 대시보드</sub>
+</p>
+
+<p align="center">
+  <img src="docs/images/dashboard-mobile.png" alt="TAYO 모바일 대시보드" width="320">
+  <br>
+  <sub>모바일 반응형 대시보드</sub>
+</p>
 
 ---
 
@@ -97,7 +119,7 @@ CLI 검증과 FastAPI `GET /quality`가 동일한 `sql/quality_checks.sql`을 �
 | **Database** | PostgreSQL 18 + `pgvector` | 관계형 마스터·SCD2 이력과 768d 벡터 검색(HNSW)을 단일 DB로 통합 |
 | **Infrastructure** | Docker (`compose.yaml`) | PG 18 표준 볼륨(`/var/lib/postgresql`), `pg_isready` 헬스체크, 로그 로테이션 |
 | **ETL / ORM** | `requests` (Retry), SQLAlchemy 2.0, `psycopg` v3 | 네트워크 일시 오류 복원력 확보 및 최신 PostgreSQL 드라이버 적용 |
-| **Serving / UI** | FastAPI, Pydantic v2, Tailwind CSS, Chart.js | 자동 OpenAPI 문서화(`/docs`) 및 모바일 퍼스트 반응형 대시보드 단일 서빙 |
+| **Serving / UI** | FastAPI, Pydantic v2, React 19, TypeScript, Vite, Recharts | 타입 안전한 컴포넌트 UI, 반응형 차트, 빌드 산출물 단일 서빙 |
 | **Test** | `pytest` | 정규식 파싱·가명처리·해시 불변성·RSS 정제·벡터 랭킹 회귀 검증 |
 
 ---
@@ -110,6 +132,8 @@ tayo/
 ├── .env.example                  # 환경변수 템플릿
 ├── pyproject.toml                # 프로젝트 메타데이터 및 의존성
 ├── uv.lock                       # 의존성 버전 잠금 파일
+├── package.json                  # 프론트엔드 빌드 스크립트 및 의존성
+├── package-lock.json             # 프론트엔드 의존성 잠금 파일
 ├── sql/
 │   ├── schema.sql                # SCD2, 정류소, 배치 로그, pgvector HNSW DDL
 │   └── quality_checks.sql        # 7대 데이터 품질 검증 쿼리 (CLI · API 공용)
@@ -129,8 +153,14 @@ tayo/
 │       ├── api/
 │       │   └── main.py           # FastAPI 조회·집계·품질·벡터 검색·대시보드 서빙
 │       └── web/
-│           ├── index.html        # 웹·모바일 반응형 대시보드 UI
-│           └── app.js            # Chart.js 시각화, 벡터 검색, SCD2 모달 로직
+│           └── frontend/
+│               ├── index.html    # React 앱 진입 HTML
+│               ├── vite.config.ts# 개발 프록시 및 프로덕션 빌드 설정
+│               └── src/
+│                   ├── App.tsx   # 대시보드 컴포넌트와 화면 상태
+│                   ├── api.ts    # API 클라이언트
+│                   ├── config.ts # UI 옵션, 검색 예시, 공통 설정
+│                   └── styles.css# 라이트/다크 디자인 토큰 및 반응형 스타일
 └── tests/
     ├── test_transform.py         # 정규식·마스킹·해시 불변성 단위 테스트
     └── test_vector.py            # 임베딩 정규화·랭킹·RSS 정제·노선 매칭 테스트
@@ -143,6 +173,7 @@ tayo/
 ### 1. 사전 준비
 * Docker / Docker Compose V2
 * Python & [`uv`](https://docs.astral.sh/uv/)
+* Node.js 20.19+ 또는 22.12+ 및 npm
 * [공공데이터포털(`data.go.kr`)](https://www.data.go.kr) **`서울특별시_노선정보조회 서비스`** 일반 인증키(**Decoding**)
 
 ### 2. 환경변수 설정 및 의존성 설치
@@ -154,6 +185,8 @@ cp .env.example .env
 # .env 파일의 POSTGRES_PASSWORD와 DATA_GO_KR_API_KEY(Decoding 키) 입력
 
 uv sync
+npm ci
+npm run web:build
 ```
 
 ### 3. PostgreSQL 18 (`pgvector`) 컨테이너 실행
@@ -183,6 +216,8 @@ uv run uvicorn tayo.api.main:app --reload
 ```
 * **웹 · 모바일 대시보드:** `http://127.0.0.1:8000`
 * **Swagger API 문서:** `http://127.0.0.1:8000/docs`
+
+프론트엔드 개발 중에는 별도 터미널에서 `npm run web:dev`를 실행하고 Vite가 출력한 주소를 사용하세요.
 
 ### 6. 테스트 실행
 ```bash
