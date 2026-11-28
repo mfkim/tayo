@@ -9,79 +9,73 @@ from tayo.etl.transform import NormalizedRoute
 logger = logging.getLogger(__name__)
 
 SELECT_CURRENT_SQL = text("""
-    SELECT history_id, version, row_hash
-    FROM bus_route_history
-    WHERE route_id = :route_id
-      AND is_current = TRUE
-    FOR UPDATE
-""")
+                          SELECT history_id, version, row_hash
+                          FROM bus_route_history
+                          WHERE route_id = :route_id
+                            AND is_current = TRUE
+                              FOR UPDATE
+                          """)
 
 CLOSE_CURRENT_SQL = text("""
-    UPDATE bus_route_history
-    SET valid_to = :valid_to,
-        is_current = FALSE
-    WHERE history_id = :history_id
-""")
+                         UPDATE bus_route_history
+                         SET valid_to   = :valid_to,
+                             is_current = FALSE
+                         WHERE history_id = :history_id
+                         """)
 
 INSERT_ROUTE_SQL = text("""
-    INSERT INTO bus_route_history (
-        route_id,
-        version,
-        route_name,
-        route_type_code,
-        route_type_name,
-        start_station,
-        end_station,
-        term_minutes,
-        first_bus_time,
-        last_bus_time,
-        corp_name,
-        corp_phone_masked,
-        row_hash,
-        valid_from,
-        valid_to,
-        is_current
-    ) VALUES (
-        :route_id,
-        :version,
-        :route_name,
-        :route_type_code,
-        :route_type_name,
-        :start_station,
-        :end_station,
-        :term_minutes,
-        :first_bus_time,
-        :last_bus_time,
-        :corp_name,
-        :corp_phone_masked,
-        :row_hash,
-        :valid_from,
-        NULL,
-        TRUE
-    )
-""")
+                        INSERT INTO bus_route_history (route_id,
+                                                       version,
+                                                       route_name,
+                                                       route_type_code,
+                                                       route_type_name,
+                                                       start_station,
+                                                       end_station,
+                                                       term_minutes,
+                                                       first_bus_time,
+                                                       last_bus_time,
+                                                       corp_name,
+                                                       corp_phone_masked,
+                                                       row_hash,
+                                                       valid_from,
+                                                       valid_to,
+                                                       is_current)
+                        VALUES (:route_id,
+                                :version,
+                                :route_name,
+                                :route_type_code,
+                                :route_type_name,
+                                :start_station,
+                                :end_station,
+                                :term_minutes,
+                                :first_bus_time,
+                                :last_bus_time,
+                                :corp_name,
+                                :corp_phone_masked,
+                                :row_hash,
+                                :valid_from,
+                                NULL,
+                                TRUE)
+                        """)
 
 INSERT_RUN_LOG_SQL = text("""
-    INSERT INTO etl_run_log (
-        started_at,
-        finished_at,
-        status,
-        fetched_count,
-        inserted_count,
-        updated_count,
-        unchanged_count,
-        error_message
-    ) VALUES (
-        :started_at,
-        :finished_at,
-        :status,
-        :fetched_count,
-        :inserted_count,
-        :updated_count,
-        :unchanged_count,
-        :error_message
-    )
-""")
+                          INSERT INTO etl_run_log (started_at,
+                                                   finished_at,
+                                                   status,
+                                                   fetched_count,
+                                                   inserted_count,
+                                                   updated_count,
+                                                   unchanged_count,
+                                                   error_message)
+                          VALUES (:started_at,
+                                  :finished_at,
+                                  :status,
+                                  :fetched_count,
+                                  :inserted_count,
+                                  :updated_count,
+                                  :unchanged_count,
+                                  :error_message)
+                          """)
 
 
 @dataclass(frozen=True)
@@ -159,12 +153,12 @@ def load_routes_scd2(engine: Engine, routes: list[NormalizedRoute]) -> LoadStats
 
 
 def record_etl_run(
-    engine: Engine,
-    *,
-    started_at: datetime,
-    status: str,
-    stats: LoadStats | None = None,
-    error_message: str | None = None,
+        engine: Engine,
+        *,
+        started_at: datetime,
+        status: str,
+        stats: LoadStats | None = None,
+        error_message: str | None = None,
 ) -> None:
     """ETL 실행 결과(성공/실패)를 별도 트랜잭션으로 etl_run_log에 기록"""
     with engine.begin() as conn:

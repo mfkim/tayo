@@ -14,10 +14,10 @@ logger = logging.getLogger(__name__)
 
 
 def fetch_route_by_name(
-    session: requests.Session,
-    route_name: str,
-    api_key: str,
-    timeout: int = 10,
+        session: requests.Session,
+        route_name: str,
+        api_key: str,
+        timeout: int = 10,
 ) -> list[dict[str, Any]]:
     params = {
         "serviceKey": api_key,
@@ -48,7 +48,7 @@ def fetch_route_by_name(
 
 
 def extract_target_routes(
-    route_names: tuple[str, ...] = TARGET_ROUTES,
+        route_names: tuple[str, ...] = TARGET_ROUTES,
 ) -> list[dict[str, Any]]:
     api_key = settings.data_go_kr_api_key.strip()
     if not api_key or "인증키" in api_key or "your_" in api_key:

@@ -1,7 +1,8 @@
 CREATE EXTENSION IF NOT EXISTS vector;
 
 -- 1. 노선 마스터 SCD Type 2 이력 테이블
-CREATE TABLE IF NOT EXISTS bus_route_history (
+CREATE TABLE IF NOT EXISTS bus_route_history
+(
     history_id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     route_id          VARCHAR(32)  NOT NULL,
     version           INT          NOT NULL DEFAULT 1,
@@ -23,9 +24,9 @@ CREATE TABLE IF NOT EXISTS bus_route_history (
 
     CONSTRAINT uq_bus_route_history_version UNIQUE (route_id, version),
     CONSTRAINT chk_scd2_validity CHECK (
-        (is_current = TRUE  AND valid_to IS NULL) OR
+        (is_current = TRUE AND valid_to IS NULL) OR
         (is_current = FALSE AND valid_to IS NOT NULL)
-    )
+        )
 );
 
 -- 노선당 현재 유효(is_current = TRUE) 레코드는 최대 1건만 허용
@@ -38,27 +39,27 @@ CREATE INDEX IF NOT EXISTS idx_bus_route_history_route_name
 
 -- 2. 현재 유효 노선만 조회하는 마스터 뷰
 CREATE OR REPLACE VIEW v_bus_routes_current AS
-SELECT
-    history_id,
-    route_id,
-    version,
-    route_name,
-    route_type_code,
-    route_type_name,
-    start_station,
-    end_station,
-    term_minutes,
-    first_bus_time,
-    last_bus_time,
-    corp_name,
-    corp_phone_masked,
-    row_hash,
-    valid_from
+SELECT history_id,
+       route_id,
+       version,
+       route_name,
+       route_type_code,
+       route_type_name,
+       start_station,
+       end_station,
+       term_minutes,
+       first_bus_time,
+       last_bus_time,
+       corp_name,
+       corp_phone_masked,
+       row_hash,
+       valid_from
 FROM bus_route_history
 WHERE is_current = TRUE;
 
 -- 3. 파이프라인 배치 실행 이력 테이블
-CREATE TABLE IF NOT EXISTS etl_run_log (
+CREATE TABLE IF NOT EXISTS etl_run_log
+(
     run_id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     started_at      TIMESTAMPTZ NOT NULL,
     finished_at     TIMESTAMPTZ NOT NULL,
