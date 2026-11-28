@@ -19,6 +19,8 @@ SEOUL_ROUTE_TYPES: frozenset[str] = frozenset({"1", "2", "3", "4", "5", "6"})
 # 마을버스(routeType=2) 사전 필터
 GANGSEO_NEARBY_MAUL_PREFIXES: tuple[str, ...] = ("강서", "양천")
 
+EMBEDDING_DIM = 768
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -28,6 +30,8 @@ class Settings:
     postgres_password: str = os.getenv("POSTGRES_PASSWORD", "")
     postgres_db: str = os.getenv("POSTGRES_DB", "tayo")
     data_go_kr_api_key: str = os.getenv("DATA_GO_KR_API_KEY", "")
+    embedding_provider: str = os.getenv("EMBEDDING_PROVIDER", "local")
+    gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
 
     @property
     def database_url(self) -> str:

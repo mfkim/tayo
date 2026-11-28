@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from tayo.db import PROJECT_ROOT, engine
+from tayo.vector.embedder import get_embedder, to_pgvector_literal
 
 QUALITY_CHECKS_PATH = PROJECT_ROOT / "sql" / "quality_checks.sql"
 
@@ -65,6 +66,21 @@ class EtlRunItem(BaseModel):
     updated_count: int
     unchanged_count: int
     error_message: str | None
+
+
+class NoticeItem(BaseModel):
+    notice_id: int
+    notice_key: str
+    route_name: str | None
+    category: str
+    title: str
+    content: str
+    published_at: datetime
+    embedding_model: str
+
+
+class NoticeSearchResult(NoticeItem):
+    similarity: float
 
 
 @app.get("/health", tags=["System"])
@@ -186,4 +202,73 @@ def list_etl_runs(limit: int = Query(default=10, ge=1, le=100)) -> list[dict]:
                """)
     with engine.connect() as conn:
         rows = conn.execute(sql, {"limit": limit}).mappings().all()
+    return [dict(row) for row in rows]
+
+
+@app.get("/notices", response_model=list[NoticeItem], tags=["Notices"])
+def list_notices(
+        category: str | None = Query(default=None, description="카테고리 필터 (예: 우회운행, 배차조정)"),
+        route_name: str | None = Query(default=None, description="특정 노선 필터 (예: 601)"),
+        limit: int = Query(default=20, ge=1, le=100),
+) -> list[dict]:
+    """최근 버스 공지사항 목록을 조회합니다."""
+    clauses: list[str] = []
+    params: dict[str, object] = {"limit": limit}
+
+    if category:
+        clauses.append("category = :category")
+        params["category"] = category
+    if route_name:
+        clauses.append("route_name = :route_name")
+        params["route_name"] = route_name
+
+    where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    sql = text(f"""
+        SELECT
+            notice_id, notice_key, route_name, category,
+            title, content, published_at, embedding_model
+        FROM bus_notices
+        {where_sql}
+        ORDER BY published_at DESC
+        LIMIT :limit
+    """)
+    with engine.connect() as conn:
+        rows = conn.execute(sql, params).mappings().all()
+    return [dict(row) for row in rows]
+
+
+@app.get("/notices/search", response_model=list[NoticeSearchResult], tags=["Notices"])
+def search_notices(
+        q: str = Query(..., min_length=2, description="자연어 검색 질의 (예: 마곡역 공사 우회 버스)"),
+        limit: int = Query(default=5, ge=1, le=20),
+        category: str | None = Query(default=None, description="카테고리 필터"),
+) -> list[dict]:
+    """pgvector 코사인 유사도(<=>)로 질문과 가장 관련 높은 버스 공지사항을 검색합니다."""
+    embedder = get_embedder()
+    query_literal = to_pgvector_literal(embedder.embed(q, task_type="query"))
+
+    params: dict[str, object] = {
+        "query_embedding": query_literal,
+        "embedding_model": embedder.model_name,
+        "limit": limit,
+    }
+    category_clause = ""
+    if category:
+        category_clause = "AND category = :category"
+        params["category"] = category
+
+    sql = text(f"""
+        SELECT
+            notice_id, notice_key, route_name, category,
+            title, content, published_at, embedding_model,
+            ROUND((1 - (embedding <=> CAST(:query_embedding AS vector)))::numeric, 4)::float AS similarity
+        FROM bus_notices
+        WHERE embedding_model = :embedding_model
+        {category_clause}
+        ORDER BY embedding <=> CAST(:query_embedding AS vector)
+        LIMIT :limit
+    """)
+
+    with engine.connect() as conn:
+        rows = conn.execute(sql, params).mappings().all()
     return [dict(row) for row in rows]

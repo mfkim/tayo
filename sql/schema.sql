@@ -99,3 +99,23 @@ CREATE TABLE IF NOT EXISTS bus_route_station
 
 CREATE INDEX IF NOT EXISTS idx_bus_route_station_gangseo
     ON bus_route_station (is_gangseo, ars_id);
+
+-- 6. 버스 공지사항 벡터 검색 테이블 (pgvector)
+CREATE TABLE IF NOT EXISTS bus_notices
+(
+    notice_id       BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    notice_key      VARCHAR(64)  NOT NULL UNIQUE,
+    route_name      VARCHAR(50),
+    category        VARCHAR(30)  NOT NULL,
+    title           VARCHAR(200) NOT NULL,
+    content         TEXT         NOT NULL,
+    published_at    TIMESTAMPTZ  NOT NULL,
+    embedding_model VARCHAR(50)  NOT NULL,
+    embedding       vector(768)  NOT NULL,
+    created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
+);
+
+-- 코사인 거리(<=>) 고속 근사 최근접 이웃(ANN) 검색용 HNSW 인덱스
+CREATE INDEX IF NOT EXISTS idx_bus_notices_embedding_hnsw
+    ON bus_notices
+        USING hnsw (embedding vector_cosine_ops);
