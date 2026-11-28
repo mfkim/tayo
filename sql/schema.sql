@@ -70,3 +70,32 @@ CREATE TABLE IF NOT EXISTS etl_run_log
     unchanged_count INT         NOT NULL DEFAULT 0,
     error_message   TEXT
 );
+
+-- 4. 자동 탐색으로 확정된 강서구 경유 노선 카탈로그
+CREATE TABLE IF NOT EXISTS bus_route_scope
+(
+    route_id           VARCHAR(32) PRIMARY KEY,
+    route_name         VARCHAR(50) NOT NULL,
+    route_type_code    VARCHAR(10) NOT NULL,
+    total_stop_count   INT         NOT NULL,
+    gangseo_stop_count INT         NOT NULL,
+    discovered_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 5. 노선별 경유 정류소 (강서구 판별 근거 및 정류소 분석용)
+CREATE TABLE IF NOT EXISTS bus_route_station
+(
+    route_id     VARCHAR(32)  NOT NULL,
+    seq          INT          NOT NULL,
+    station_id   VARCHAR(32),
+    ars_id       VARCHAR(10),
+    station_name VARCHAR(100) NOT NULL,
+    gps_x        DOUBLE PRECISION,
+    gps_y        DOUBLE PRECISION,
+    is_gangseo   BOOLEAN      NOT NULL DEFAULT FALSE,
+    updated_at   TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (route_id, seq)
+);
+
+CREATE INDEX IF NOT EXISTS idx_bus_route_station_gangseo
+    ON bus_route_station (is_gangseo, ars_id);
