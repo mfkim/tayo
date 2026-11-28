@@ -3,6 +3,8 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from sqlalchemy import text
 
@@ -10,12 +12,16 @@ from tayo.db import PROJECT_ROOT, engine
 from tayo.vector.embedder import get_embedder, to_pgvector_literal
 
 QUALITY_CHECKS_PATH = PROJECT_ROOT / "sql" / "quality_checks.sql"
+WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 
 app = FastAPI(
     title="TAYO Bus Data API",
-    description="서울시 강서구 버스 노선 마스터, SCD Type 2 변경 이력 및 데이터 품질 조회 API",
-    version="0.1.0",
+    description="서울시 강서구 버스 노선 마스터, SCD Type 2 변경 이력, 데이터 품질 및 pgvector 공지 검색 API",
+    version="0.2.0",
 )
+
+if WEB_DIR.exists():
+    app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 
 
 class RouteCurrent(BaseModel):
@@ -39,6 +45,15 @@ class RouteHistory(RouteCurrent):
     row_hash: str
     valid_to: datetime | None
     is_current: bool
+
+
+class RouteStationItem(BaseModel):
+    seq: int
+    ars_id: str | None
+    station_name: str
+    gps_x: float | None
+    gps_y: float | None
+    is_gangseo: bool
 
 
 class QualityCheckItem(BaseModel):
@@ -83,6 +98,58 @@ class NoticeSearchResult(NoticeItem):
     similarity: float
 
 
+class RouteTypeStat(BaseModel):
+    route_type_name: str
+    route_count: int
+    avg_term_minutes: float | None
+    min_term_minutes: int | None
+    max_term_minutes: int | None
+
+
+class RouteTermRank(BaseModel):
+    route_name: str
+    route_type_name: str
+    start_station: str
+    end_station: str
+    term_minutes: int
+    corp_name: str | None
+
+
+class GangseoHubStop(BaseModel):
+    ars_id: str
+    station_name: str
+    route_count: int
+    route_names: list[str]
+
+
+class CorpStat(BaseModel):
+    corp_name: str
+    route_count: int
+    avg_term_minutes: float | None
+
+
+class AnalyticsSummary(BaseModel):
+    total_routes: int
+    total_history_rows: int
+    total_gangseo_stops: int
+    avg_term_minutes: float | None
+    total_notices: int
+    by_route_type: list[RouteTypeStat]
+    fastest_routes: list[RouteTermRank]
+    slowest_routes: list[RouteTermRank]
+    top_gangseo_hubs: list[GangseoHubStop]
+    corp_summary: list[CorpStat]
+
+
+@app.get("/", include_in_schema=False)
+def serve_dashboard() -> FileResponse:
+    """반응형 웹·모바일웹 대시보드 진입점을 반환"""
+    index_path = WEB_DIR / "index.html"
+    if not index_path.exists():
+        raise HTTPException(status_code=404, detail="대시보드 파일(src/tayo/web/index.html)이 없습니다.")
+    return FileResponse(index_path)
+
+
 @app.get("/health", tags=["System"])
 def health_check() -> dict[str, str]:
     """API 서버와 PostgreSQL 연결 상태 확인"""
@@ -91,11 +158,106 @@ def health_check() -> dict[str, str]:
     return {"status": "ok", "database": "connected"}
 
 
+@app.get("/analytics/summary", response_model=AnalyticsSummary, tags=["Analytics"])
+def get_analytics_summary() -> AnalyticsSummary:
+    """강서구 버스 노선·정류소·배차간격·운수사 핵심 통계 인사이트 집계"""
+    with engine.connect() as conn:
+        kpi = conn.execute(
+            text("""
+                 SELECT (SELECT COUNT(*) ::int FROM v_bus_routes_current) AS total_routes,
+                        (SELECT COUNT(*) ::int FROM bus_route_history)    AS total_history_rows,
+                        (SELECT COUNT(DISTINCT ars_id) ::int
+                         FROM bus_route_station
+                         WHERE is_gangseo = TRUE
+                           AND ars_id IS NOT NULL)                        AS total_gangseo_stops,
+                        (SELECT ROUND(AVG(term_minutes)::numeric, 1) ::float
+                         FROM v_bus_routes_current
+                         WHERE term_minutes IS NOT NULL)                  AS avg_term_minutes,
+                        (SELECT COUNT(*) ::int FROM bus_notices)          AS total_notices
+                 """)
+        ).mappings().one()
+
+        by_route_type = conn.execute(
+            text("""
+                 SELECT route_type_name,
+                        COUNT(*)::int AS route_count, ROUND(AVG(term_minutes)::numeric, 1)::float AS avg_term_minutes, MIN(term_minutes)::int AS min_term_minutes, MAX(term_minutes) ::int AS max_term_minutes
+                 FROM v_bus_routes_current
+                 GROUP BY route_type_name
+                 ORDER BY route_count DESC, route_type_name ASC
+                 """)
+        ).mappings().all()
+
+        fastest_routes = conn.execute(
+            text("""
+                 SELECT route_name,
+                        route_type_name,
+                        start_station,
+                        end_station,
+                        term_minutes,
+                        corp_name
+                 FROM v_bus_routes_current
+                 WHERE term_minutes IS NOT NULL
+                 ORDER BY term_minutes ASC, route_name ASC LIMIT 8
+                 """)
+        ).mappings().all()
+
+        slowest_routes = conn.execute(
+            text("""
+                 SELECT route_name,
+                        route_type_name,
+                        start_station,
+                        end_station,
+                        term_minutes,
+                        corp_name
+                 FROM v_bus_routes_current
+                 WHERE term_minutes IS NOT NULL
+                 ORDER BY term_minutes DESC, route_name ASC LIMIT 8
+                 """)
+        ).mappings().all()
+
+        top_gangseo_hubs = conn.execute(
+            text("""
+                 SELECT s.ars_id,
+                        MAX(s.station_name) AS station_name,
+                        COUNT(DISTINCT s.route_id)::int AS route_count, ARRAY_AGG(DISTINCT r.route_name ORDER BY r.route_name) AS route_names
+                 FROM bus_route_station s
+                          JOIN v_bus_routes_current r ON r.route_id = s.route_id
+                 WHERE s.is_gangseo = TRUE
+                   AND s.ars_id IS NOT NULL
+                 GROUP BY s.ars_id
+                 ORDER BY route_count DESC, s.ars_id ASC LIMIT 10
+                 """)
+        ).mappings().all()
+
+        corp_summary = conn.execute(
+            text("""
+                 SELECT COALESCE(corp_name, '미상') AS corp_name,
+                        COUNT(*)::int AS route_count, ROUND(AVG(term_minutes)::numeric, 1) ::float AS avg_term_minutes
+                 FROM v_bus_routes_current
+                 GROUP BY COALESCE(corp_name, '미상')
+                 ORDER BY route_count DESC, corp_name ASC LIMIT 8
+                 """)
+        ).mappings().all()
+
+    return AnalyticsSummary(
+        total_routes=kpi["total_routes"],
+        total_history_rows=kpi["total_history_rows"],
+        total_gangseo_stops=kpi["total_gangseo_stops"],
+        avg_term_minutes=kpi["avg_term_minutes"],
+        total_notices=kpi["total_notices"],
+        by_route_type=[RouteTypeStat(**dict(row)) for row in by_route_type],
+        fastest_routes=[RouteTermRank(**dict(row)) for row in fastest_routes],
+        slowest_routes=[RouteTermRank(**dict(row)) for row in slowest_routes],
+        top_gangseo_hubs=[GangseoHubStop(**dict(row)) for row in top_gangseo_hubs],
+        corp_summary=[CorpStat(**dict(row)) for row in corp_summary],
+    )
+
+
 @app.get("/routes", response_model=list[RouteCurrent], tags=["Routes"])
 def list_current_routes(
         route_type: str | None = Query(
             default=None,
-            description="노선 유형 필터 (예: 간선, 지선, 마을)",
+            description="노선 유형 필터 (예: 간선, 지선, 마을, 공항)",
         ),
 ) -> list[dict]:
     """현재 유효한(is_current=TRUE) 버스 노선 목록 조회"""
@@ -159,6 +321,30 @@ def get_route_history(route_name: str) -> list[dict]:
     return [dict(row) for row in rows]
 
 
+@app.get("/routes/{route_name}/stations", response_model=list[RouteStationItem], tags=["Routes"])
+def get_route_stations(
+        route_name: str,
+        gangseo_only: bool = Query(default=False, description="강서구 정류소(arsId 16xxx)만 조회"),
+) -> list[dict]:
+    """특정 노선의 경유 정류소 목록을 순번대로 조회"""
+    sql = text("""
+               SELECT s.seq,
+                      s.ars_id,
+                      s.station_name,
+                      s.gps_x,
+                      s.gps_y,
+                      s.is_gangseo
+               FROM bus_route_station s
+                        JOIN v_bus_routes_current r ON r.route_id = s.route_id
+               WHERE r.route_name = :route_name
+                 AND (:gangseo_only = FALSE OR s.is_gangseo = TRUE)
+               ORDER BY s.seq ASC
+               """)
+    with engine.connect() as conn:
+        rows = conn.execute(sql, {"route_name": route_name, "gangseo_only": gangseo_only}).mappings().all()
+    return [dict(row) for row in rows]
+
+
 @app.get("/quality", response_model=QualityReport, tags=["Quality"])
 def get_quality_report() -> QualityReport:
     """sql/quality_checks.sql을 실행해 실시간 데이터 품질 리포트 반환"""
@@ -169,7 +355,6 @@ def get_quality_report() -> QualityReport:
     )
     quality_sql = target_path.read_text(encoding="utf-8")
 
-    # 정규식 패턴의 콜론(:)이 바인드 파라미터로 오인되지 않도록 exec_driver_sql 사용
     with engine.connect() as conn:
         rows = conn.exec_driver_sql(quality_sql).mappings().all()
 
