@@ -21,6 +21,8 @@ GANGSEO_NEARBY_MAUL_PREFIXES: tuple[str, ...] = ("강서", "양천")
 
 EMBEDDING_DIM = 768
 
+SEOUL_TRAFFIC_RSS_URL = "https://news.seoul.go.kr/traffic/feed"
+
 
 @dataclass(frozen=True)
 class Settings:

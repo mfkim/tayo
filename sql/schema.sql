@@ -112,8 +112,16 @@ CREATE TABLE IF NOT EXISTS bus_notices
     published_at    TIMESTAMPTZ  NOT NULL,
     embedding_model VARCHAR(50)  NOT NULL,
     embedding       vector(768)  NOT NULL,
+    source_name     VARCHAR(50)  NOT NULL DEFAULT 'seoul-traffic-rss',
+    source_url      TEXT,
     created_at      TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
+
+-- 기존 테이블 무중단 컬럼 보강
+ALTER TABLE bus_notices
+    ADD COLUMN IF NOT EXISTS source_name VARCHAR(50) NOT NULL DEFAULT 'seoul-traffic-rss';
+ALTER TABLE bus_notices
+    ADD COLUMN IF NOT EXISTS source_url TEXT;
 
 -- 코사인 거리(<=>) 고속 근사 최근접 이웃(ANN) 검색용 HNSW 인덱스
 CREATE INDEX IF NOT EXISTS idx_bus_notices_embedding_hnsw

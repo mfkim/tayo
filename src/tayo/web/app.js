@@ -446,7 +446,7 @@ function renderNotices(items, statusText) {
                 ${
                 n.route_name
                     ? `<button type="button" data-open-route="${escapeHtml(n.route_name)}" class="rounded-md bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-700 hover:bg-blue-200">${escapeHtml(n.route_name)}번</button>`
-                    : `<span class="rounded-md bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-500">강서구 공통</span>`
+                    : `<span class="rounded-md bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-500">서울시 교통</span>`
             }
               </div>
               ${
@@ -456,9 +456,9 @@ function renderNotices(items, statusText) {
             }
             </div>
             <h3 class="mt-2 text-sm font-bold leading-snug text-slate-900">${escapeHtml(n.title)}</h3>
-            <p class="mt-1.5 text-xs leading-relaxed text-slate-600">${escapeHtml(n.content)}</p>
+            <p class="mt-1.5 line-clamp-3 text-xs leading-relaxed text-slate-600">${escapeHtml(n.content)}</p>
           </div>
-          <div class="mt-3 pt-2 border-t border-slate-100">
+          <div class="mt-3 border-t border-slate-100 pt-2">
             ${
                 hasScore
                     ? `<div class="mb-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-blue-600" style="width:${pct}%"></div></div>`
@@ -466,7 +466,11 @@ function renderNotices(items, statusText) {
             }
             <div class="flex items-center justify-between text-[11px] text-slate-400">
               <span>${formatKstDateTime(n.published_at)}</span>
-              <span class="font-mono">${escapeHtml(n.embedding_model)}</span>
+              ${
+                n.source_url
+                    ? `<a href="${escapeHtml(n.source_url)}" target="_blank" rel="noopener noreferrer" class="font-semibold text-blue-600 hover:underline">원문 보기 ↗</a>`
+                    : `<span class="font-mono">${escapeHtml(n.embedding_model)}</span>`
+            }
             </div>
           </div>
         </article>

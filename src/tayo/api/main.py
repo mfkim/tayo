@@ -92,6 +92,8 @@ class NoticeItem(BaseModel):
     content: str
     published_at: datetime
     embedding_model: str
+    source_name: str | None = None
+    source_url: str | None = None
 
 
 class NoticeSearchResult(NoticeItem):
@@ -396,7 +398,7 @@ def list_notices(
         route_name: str | None = Query(default=None, description="특정 노선 필터 (예: 601)"),
         limit: int = Query(default=20, ge=1, le=100),
 ) -> list[dict]:
-    """최근 버스 공지사항 목록을 조회합니다."""
+    """최근 버스 공지사항 목록 조회"""
     clauses: list[str] = []
     params: dict[str, object] = {"limit": limit}
 
@@ -411,7 +413,8 @@ def list_notices(
     sql = text(f"""
         SELECT
             notice_id, notice_key, route_name, category,
-            title, content, published_at, embedding_model
+            title, content, published_at, embedding_model,
+            source_name, source_url
         FROM bus_notices
         {where_sql}
         ORDER BY published_at DESC
@@ -428,7 +431,7 @@ def search_notices(
         limit: int = Query(default=5, ge=1, le=20),
         category: str | None = Query(default=None, description="카테고리 필터"),
 ) -> list[dict]:
-    """pgvector 코사인 유사도(<=>)로 질문과 가장 관련 높은 버스 공지사항을 검색합니다."""
+    """pgvector 코사인 유사도(<=>)로 질문과 가장 관련 높은 버스 공지사항을 검색"""
     embedder = get_embedder()
     query_literal = to_pgvector_literal(embedder.embed(q, task_type="query"))
 
@@ -446,6 +449,7 @@ def search_notices(
         SELECT
             notice_id, notice_key, route_name, category,
             title, content, published_at, embedding_model,
+            source_name, source_url,
             ROUND((1 - (embedding <=> CAST(:query_embedding AS vector)))::numeric, 4)::float AS similarity
         FROM bus_notices
         WHERE embedding_model = :embedding_model
