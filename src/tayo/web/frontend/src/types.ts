@@ -49,6 +49,7 @@ export interface RouteTermRank {
 
 export interface GangseoHub {
   ars_id: string;
+  ars_ids: string[];
   station_name: string;
   route_count: number;
   route_names: string[];

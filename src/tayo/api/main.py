@@ -120,6 +120,7 @@ class RouteTermRank(BaseModel):
 
 class GangseoHubStop(BaseModel):
     ars_id: str
+    ars_ids: list[str]
     station_name: str
     route_count: int
     route_names: list[str]
@@ -223,15 +224,17 @@ def get_analytics_summary() -> AnalyticsSummary:
 
         top_gangseo_hubs = conn.execute(
             text("""
-                 SELECT s.ars_id,
-                        MAX(s.station_name) AS station_name,
-                        COUNT(DISTINCT s.route_id)::int AS route_count, ARRAY_AGG(DISTINCT r.route_name ORDER BY r.route_name) AS route_names
+                 SELECT MIN(s.ars_id) AS ars_id,
+                        ARRAY_AGG(DISTINCT s.ars_id ORDER BY s.ars_id) AS ars_ids,
+                        MIN(BTRIM(s.station_name)) AS station_name,
+                        COUNT(DISTINCT r.route_id)::int AS route_count,
+                        ARRAY_AGG(DISTINCT r.route_name ORDER BY r.route_name) AS route_names
                  FROM bus_route_station s
                           JOIN v_bus_routes_current r ON r.route_id = s.route_id
                  WHERE s.is_gangseo = TRUE
                    AND s.ars_id IS NOT NULL
-                 GROUP BY s.ars_id
-                 ORDER BY route_count DESC, s.ars_id ASC LIMIT 10
+                 GROUP BY REGEXP_REPLACE(BTRIM(s.station_name), '[[:space:]]+', '', 'g')
+                 ORDER BY route_count DESC, station_name ASC, ars_id ASC LIMIT 10
                  """)
         ).mappings().all()
 

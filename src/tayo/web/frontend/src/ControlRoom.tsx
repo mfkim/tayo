@@ -234,7 +234,11 @@ export default function ControlRoom({
                 {hubs.slice(0, 5).map((hub, index) => (
                   <li key={hub.ars_id}>
                     <span className="control-hub-rank">{String(index + 1).padStart(2, "0")}</span>
-                    <button type="button" onClick={() => hub.route_names[0] && onOpenRoute(hub.route_names[0])}>
+                    <button
+                      type="button"
+                      title={`${hub.station_name} · 통합 정류소 번호 ${hub.ars_ids.join(", ")}`}
+                      onClick={() => hub.route_names[0] && onOpenRoute(hub.route_names[0])}
+                    >
                       {hub.station_name}
                     </button>
                     <span className="control-hub-bar"><i style={{ width: `${(hub.route_count / maxRoutes) * 100}%` }} /></span>
@@ -248,7 +252,7 @@ export default function ControlRoom({
                 {loading ? "정류소 집계를 불러오는 중입니다." : "정류소 집계가 없습니다."}
               </div>
             )}
-            {hubs.length > 0 && <p className="control-hub-note">정류소를 선택하면 관련 노선 상세 정보를 엽니다.</p>}
+            {hubs.length > 0 && <p className="control-hub-note">방향별 ARS는 역명 기준 통합 · 정류소 선택 시 관련 노선 상세 정보를 엽니다.</p>}
           </section>
         </div>
       </div>
